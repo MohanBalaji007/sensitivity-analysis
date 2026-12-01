@@ -676,9 +676,75 @@ print("Includes zero:", lower <= 0 <= upper)
 #    reduced model?
 
 # %%
+# Identify the least influential inputs
+fixed_indices = np.where(Si['ST'] < 0.03)[0]
+
+fixed_names = [problem['names'][i] for i in fixed_indices]
+
+print("Fixed inputs:", fixed_names)
+
+# Copy the original Sobol sample
+reduced = sobol_X.copy()
+
+# Fix selected inputs at their base values
+for i in fixed_indices:
+    name = problem['names'][i]
+    reduced[:, i] = base[name]
+
+# Run the reduced model
+reduced_Y, reduced_T = run_model(reduced)
+
+# Plot full vs reduced model conversion
+plt.figure(figsize=(6, 6))
+
+plt.scatter(sobol_Y, reduced_Y, alpha=0.2, s=8,
+            label='Model predictions')
+
+plt.plot([0, 1], [0, 1], 'r--', label='y = x')
+
+plt.xlabel('Full model conversion')
+plt.ylabel('Reduced model conversion')
+plt.title('Full vs reduced model')
+plt.legend()
+plt.grid(alpha=0.3)
+plt.axis('equal')
+plt.show()
+
+# Calculate agreement score
+agreement = 1 - (
+    np.sum((sobol_Y - reduced_Y)**2) /
+    np.sum((sobol_Y - np.mean(sobol_Y))**2)
+)
+
+approx_agreement = 1 - np.sum(Si['ST'][fixed_indices])
+
+# Find the largest absolute difference
+differences = np.abs(sobol_Y - reduced_Y)
+worst_index = np.argmax(differences)
+
+print(f"Agreement score = {agreement:.4f}")
+print(f"Approximate agreement = {approx_agreement:.4f}")
+print(f"Largest difference = {differences[worst_index]:.4f}")
+print(f"Full conversion = {sobol_Y[worst_index]:.4f}")
+print(f"Reduced conversion = {reduced_Y[worst_index]:.4f}")
 
 # %% [markdown]
 # **Answer:**
+# The inputs U, area, dS, rho_cp and W_stir were fixed
+# at their base values because their total Sobol indices
+# were below 0.03.
+#
+# The agreement score is 0.9172, which is close to the
+# approximate agreement of 0.9099. However, the largest
+# absolute difference is 0.7934, where the full model
+# predicts a conversion of 0.0333 and the reduced model
+# predicts 0.8267.
+#
+# I would trust the reduced model for general trends and
+# preliminary analysis, but not for accurate predictions
+# at individual operating conditions, particularly near
+# reactor ignition or transitions between steady states.
+#
 
 # %% [markdown]
 # ## Task 6. What should you measure better? It depends how you run the reactor
