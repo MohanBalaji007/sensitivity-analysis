@@ -5,9 +5,9 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.5
+#       jupytext_version: 1.19.7
 #   kernelspec:
-#     display_name: Python 3
+#     display_name: base
 #     language: python
 #     name: python3
 # ---
@@ -60,6 +60,9 @@
 #   together and push. Before your final commit, use **Restart & Run All** and check the results.
 # - **Answer the questions in words**, in the markdown cells marked *Answer*. A sentence or
 #   two each.
+
+# %%
+# %pip install "SALib==1.6.0" jupytext
 
 # %%
 from importlib.metadata import version
@@ -211,9 +214,69 @@ print(f'Base case: X = {X0:.3f}, T = {T0:.1f} K')
 # the conversion rise and then fall?
 
 # %%
+T_cool_values = np.arange(320, 401, 1)
+
+X_values = []
+T_values = []
+
+for T_cool in T_cool_values:
+    inputs = dict(base, T_cool=T_cool)
+    X, T = cstr_steady_state(**inputs)
+    X_values.append(X)
+    T_values.append(T)
+
+X_values = np.array(X_values)
+T_values = np.array(T_values)
+
+valid = T_cool_values <= 373
+valid_indices = np.where(valid)[0]
+best_index = valid_indices[np.argmax(X_values[valid])]
+
+optimal_T = T_cool_values[best_index]
+optimal_X = X_values[best_index]
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+
+axes[0].plot(T_cool_values, X_values)
+axes[0].axvline(373, color='red', linestyle='--')
+axes[0].axvspan(373, 400, alpha=0.15, color='red',
+                label='Model extrapolation')
+axes[0].scatter(optimal_T, optimal_X, color='black',
+                label='Maximum conversion')
+axes[0].set_xlabel('Coolant temperature (K)')
+axes[0].set_ylabel('Conversion')
+axes[0].set_title('Conversion vs coolant temperature')
+axes[0].legend()
+axes[0].grid(alpha=0.3)
+
+axes[1].plot(T_cool_values, T_values)
+axes[1].axvline(373, color='red', linestyle='--')
+axes[1].axvspan(373, 400, alpha=0.15, color='red',
+                label='Model extrapolation')
+axes[1].set_xlabel('Coolant temperature (K)')
+axes[1].set_ylabel('Reactor temperature (K)')
+axes[1].set_title('Reactor temperature vs coolant temperature')
+axes[1].legend()
+axes[1].grid(alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+print(f'Optimal coolant temperature = {optimal_T} K')
+print(f'Maximum conversion = {optimal_X:.4f}')
 
 # %% [markdown]
 # **Answer:**
+
+# %% [markdown]
+#
+#
+# The highest conversion within the physical coolant
+# temperature range occurs at 367 K, with a conversion
+# of approximately 73.18%. Initially, increasing the
+# temperature improves the reaction kinetics, but at
+# higher temperatures the equilibrium shifts toward
+# the reactant because the reaction is exothermic.
 
 # %% [markdown]
 # **(c)** The available cooling water can be as cold as 320 K. Explain why the upper end of
@@ -223,6 +286,15 @@ print(f'Base case: X = {X0:.3f}, T = {T0:.1f} K')
 
 # %% [markdown]
 # **Answer:**
+# The upper limit of 373 K corresponds approximately
+# to the boiling point of water at atmospheric pressure.
+# Above this temperature, the liquid coolant assumption
+# is no longer valid.
+#
+# A change of ±0.3 in log10_A corresponds to multiplying
+# or dividing A by 10^0.3, which is approximately 2.
+# The logarithmic scale is convenient because it
+# represents multiplicative uncertainty symmetrically.
 
 # %% [markdown]
 # ## Task 2. Running the model on a sample, and local sensitivities
