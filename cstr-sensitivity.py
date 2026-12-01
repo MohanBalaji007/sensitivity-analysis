@@ -324,15 +324,47 @@ print(f'First row: X = {X_first:.3f}, T = {T_first:.1f} K')
 
 # %%
 def run_model(sample):
-    """Return one conversion and reactor temperature per row."""
-    # Loop over the rows, call the model, and collect its two outputs.
-    # Return the two collections as NumPy arrays.
+    conversions = []
+    temperatures = []
+
+    for row in sample:
+        X, T = cstr_steady_state(*row)
+        conversions.append(X)
+        temperatures.append(T)
+
+    return np.array(conversions), np.array(temperatures)
 
 
-# Test the first five rows and time the first 1000 here.
+# Test the first five rows
+X_test, T_test = run_model(test_sample[:5])
+
+print("Conversions:", X_test)
+print("Temperatures:", T_test)
+
+assert len(X_test) == 5
+assert len(T_test) == 5
+assert np.isclose(X_test[0], X_first)
+assert np.isclose(T_test[0], T_first)
+
+# Time the first 1000 runs
+start = time.perf_counter()
+
+X_1000, T_1000 = run_model(test_sample[:1000])
+
+elapsed = time.perf_counter() - start
+
+print(f"1000 runs: {elapsed:.4f} seconds")
+print(f"10000 runs: {elapsed * 10:.4f} seconds")
+print(f"100000 runs: {elapsed * 100:.4f} seconds")
 
 # %% [markdown]
 # **Answer:**
+# The function returned five conversion and reactor
+# temperature values, with the first pair matching
+# the worked example. The time for 1,000 runs was
+# 0.0868 seconds. Assuming linear scaling, the estimated
+# times for 10,000 and 100,000 runs are 0.8676 and
+# 8.6761 seconds, respectively.
 
 # %% [markdown]
 # **(b) Local sensitivity.** At the base case, compute the normalised local sensitivity
@@ -352,9 +384,44 @@ def run_model(sample):
 # this measure? What does it say about `T_cool`?
 
 # %%
+delta = 0.01
+local_sensitivity = {}
+
+for name in problem['names']:
+    inputs_plus = base.copy()
+    inputs_minus = base.copy()
+
+    inputs_plus[name] *= (1 + delta)
+    inputs_minus[name] *= (1 - delta)
+
+    X_plus, _ = cstr_steady_state(**inputs_plus)
+    X_minus, _ = cstr_steady_state(**inputs_minus)
+
+    sensitivity = (np.log(X_plus) - np.log(X_minus)) / (2 * delta)
+
+    local_sensitivity[name] = sensitivity
+
+local_rank = sorted(
+    local_sensitivity,
+    key=lambda name: abs(local_sensitivity[name]),
+    reverse=True
+)
+
+print(f'{"Input":<15} {"Local sensitivity":>20}')
+print("-" * 36)
+
+for name in local_rank:
+    print(f'{name:<15} {local_sensitivity[name]:>20.4f}')
 
 # %% [markdown]
 # **Answer:**
+# Activation energy has the highest absolute local sensitivity
+# (-3.5289), followed by dH, log10_A and dS, indicating that
+# kinetic and thermodynamic parameters strongly influence conversion.
+#
+# The coolant temperature has a relatively small positive
+# sensitivity of 0.2575 because the base case is close to
+# the maximum conversion temperature.
 
 # %% [markdown]
 # ## Task 3. Morris screening
