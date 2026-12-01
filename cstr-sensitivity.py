@@ -443,11 +443,68 @@ from SALib.sample import morris as morris_sample
 from SALib.analyze import morris as morris_analyze
 from SALib.plotting import morris as morris_plot
 
-# your code here
+morris_X = morris_sample.sample(
+    problem,
+    N=100,
+    num_levels=4,
+    seed=2026
+)
 
+print("Number of model runs:", len(morris_X))
+
+# Evaluate the model
+morris_Y, morris_T = run_model(morris_X)
+
+# Morris sensitivity analysis
+Mi = morris_analyze.analyze(
+    problem,
+    morris_X,
+    morris_Y,
+    num_levels=4,
+    seed=2026
+)
+
+# Rank inputs by mu_star
+morris_order = np.argsort(Mi['mu_star'])[::-1]
+
+print(f'{"Input":<15} {"mu":>12} {"mu*":>12} {"sigma":>12}')
+print("-" * 51)
+
+for i in morris_order:
+    print(
+        f'{problem["names"][i]:<15}'
+        f'{Mi["mu"][i]:>12.4f}'
+        f'{Mi["mu_star"][i]:>12.4f}'
+        f'{Mi["sigma"][i]:>12.4f}'
+    )
+
+# Morris plots
+fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+
+morris_plot.horizontal_bar_plot(axes[0], Mi)
+morris_plot.covariance_plot(axes[1], Mi)
+
+plt.tight_layout()
+plt.show()
+
+# Identify inputs with large variation
+print("Inputs with sigma greater than mu*:")
+
+for i, name in enumerate(problem['names']):
+    if Mi['sigma'][i] > Mi['mu_star'][i]:
+        print(name)
 
 # %% [markdown]
 # **Answer:**
+# T_cool and T_feed have the highest mu_star values,
+# followed by Ea and log10_A. W_stir, rho_cp and area
+# have the lowest values and are potential candidates
+# for factor fixing.
+#
+# All 12 inputs have sigma greater than mu_star,
+# indicating that their effects vary across the input
+# ranges due to nonlinear behavior or interactions
+# with other parameters.
 
 # %% [markdown]
 # ## Task 4. Sobol indices
