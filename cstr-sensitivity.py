@@ -766,6 +766,94 @@ print(f"Reduced conversion = {reduced_Y[worst_index]:.4f}")
 # Keep the conversion for Sobol analysis.
 
 # %%
+uncertain_names = [
+    'log10_A', 'Ea', 'dH', 'dS', 'U', 'rho_cp'
+]
+
+# Define the six uncertain inputs
+problem6 = {
+    'num_vars': len(uncertain_names),
+    'names': uncertain_names,
+    'bounds': [
+        problem['bounds'][problem['names'].index(name)]
+        for name in uncertain_names
+    ]
+}
+
+# Generate Sobol sample
+sample6 = sobol_sample.sample(
+    problem6,
+    N=1024,
+    calc_second_order=False,
+    seed=2026
+)
+
+coolant_settings = [325, 350, 373]
+
+ST_results = np.zeros(
+    (len(uncertain_names), len(coolant_settings))
+)
+
+# Evaluate each coolant temperature
+for j, coolant in enumerate(coolant_settings):
+
+    conversions = []
+
+    for row in sample6:
+        inputs = base.copy()
+        inputs['T_cool'] = coolant
+        inputs.update(dict(zip(uncertain_names, row)))
+
+        X, _ = cstr_steady_state(**inputs)
+        conversions.append(X)
+
+    conversions = np.array(conversions)
+
+    Si6 = sobol_analyze.analyze(
+        problem6,
+        conversions,
+        calc_second_order=False,
+        seed=2026
+    )
+
+    ST_results[:, j] = Si6['ST']
+
+# Print total Sobol indices
+print(f'{"Input":<15} {"325 K":>12} {"350 K":>12} {"373 K":>12}')
+print("-" * 54)
+
+for i, name in enumerate(uncertain_names):
+    print(
+        f'{name:<15}'
+        f'{ST_results[i, 0]:>12.4f}'
+        f'{ST_results[i, 1]:>12.4f}'
+        f'{ST_results[i, 2]:>12.4f}'
+    )
+
+# Identify measurement priorities
+print("\nMeasurement priorities:")
+
+for j, coolant in enumerate(coolant_settings):
+    highest = np.argmax(ST_results[:, j])
+    print(f"{coolant} K: {uncertain_names[highest]}")
+
+print("Lowest average priority:",
+      uncertain_names[np.argmin(np.mean(ST_results, axis=1))])
+
+# Conversion loss at 10 K below optimum
+lower_coolant = optimal_T - 10
+
+lower_X, _ = cstr_steady_state(
+    **dict(base, T_cool=lower_coolant)
+)
+
+conversion_loss = (optimal_X - lower_X) * 100
+
+print(f"\nOptimal coolant temperature: {optimal_T} K")
+print(f"Lower coolant temperature: {lower_coolant} K")
+print(f"Original conversion: {optimal_X:.4f}")
+print(f"Lower conversion: {lower_X:.4f}")
+print(f"Conversion loss: {conversion_loss:.4f} percentage points")
 
 # %% [markdown]
 # **(b)** Which property would you prioritize for measurement with cold coolant? With coolant
@@ -774,6 +862,17 @@ print(f"Reduced conversion = {reduced_Y[worst_index]:.4f}")
 
 # %% [markdown]
 # **Answer:**
+#
+# At 325 K, I would prioritize activation energy (Ea),
+# which has a total Sobol index of 0.6403, because
+# reaction kinetics dominate at lower temperatures.
+# At 373 K, I would prioritize reaction enthalpy (dH),
+# with an index of 0.6020, because thermodynamic
+# equilibrium becomes more important at higher temperatures.
+#
+# The volumetric heat capacity (rho_cp) has the lowest
+# average sensitivity across the three temperatures
+# and should receive the lowest measurement priority.
 
 # %% [markdown]
 # **(c)** Would you run the reactor at the coolant temperature that gave the highest conversion
@@ -783,6 +882,19 @@ print(f"Reduced conversion = {reduced_Y[worst_index]:.4f}")
 
 # %% [markdown]
 # **Answer:**
+#
+# I would not necessarily operate at the optimal coolant
+# temperature of 367 K because it is close to the boiling
+# point of water, and the model does not account for
+# boiling or two-phase heat transfer. Additionally,
+# uncertainty in the model parameters could shift the
+# optimal operating temperature.
+#
+# Reducing the coolant temperature by 10 K to 357 K
+# decreases conversion from 73.18% to 71.88%, resulting
+# in a loss of 1.3041 percentage points. This relatively
+# small loss may be acceptable to provide a larger
+# operating margin below the coolant boiling point.
 
 # %% [markdown]
 # ---
