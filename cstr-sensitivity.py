@@ -523,8 +523,40 @@ for i, name in enumerate(problem['names']):
 # %%
 from SALib.analyze import sobol as sobol_analyze
 
-# your code here
+# Generate Sobol sample
+sobol_X = sobol_sample.sample(
+    problem,
+    N=1024,
+    calc_second_order=True,
+    seed=2026
+)
 
+print("Number of model runs:", len(sobol_X))
+
+# Run the model
+sobol_Y, sobol_T = run_model(sobol_X)
+
+# Calculate Sobol indices
+Si = sobol_analyze.analyze(
+    problem,
+    sobol_Y,
+    calc_second_order=True,
+    seed=2026
+)
+
+# Sort by total-order sensitivity
+sobol_order = np.argsort(Si['ST'])[::-1]
+
+print(f'{"Input":<15} {"S1":>10} {"ST":>10} {"ST_conf":>12}')
+print("-" * 49)
+
+for i in sobol_order:
+    print(
+        f'{problem["names"][i]:<15}'
+        f'{Si["S1"][i]:>10.4f}'
+        f'{Si["ST"][i]:>10.4f}'
+        f'{Si["ST_conf"][i]:>12.4f}'
+    )
 
 # %% [markdown]
 # **(b)** Answer in words:
@@ -540,8 +572,87 @@ from SALib.analyze import sobol as sobol_analyze
 
 # %%
 
+print("Morris ranking:")
+print([problem['names'][i] for i in morris_order])
+
+print("\nSobol ranking:")
+print([problem['names'][i] for i in sobol_order])
+
+# Largest gap between ST and S1
+gaps = Si['ST'] - Si['S1']
+gap_index = np.argmax(gaps)
+
+print("\nLargest ST - S1 gap:")
+print(problem['names'][gap_index])
+print(f"Gap = {gaps[gap_index]:.4f}")
+
+# Compare local and global rankings
+print("\nLocal ranking:", local_rank)
+
+print("\nInput          Local rank    Global rank")
+
+for name in problem['names']:
+    i = problem['names'].index(name)
+    local_position = local_rank.index(name) + 1
+    global_position = list(sobol_order).index(i) + 1
+
+    print(f"{name:<15}{local_position:<14}{global_position}")
+
+# Find the largest second-order interaction
+upper_i, upper_j = np.triu_indices(
+    problem['num_vars'], k=1
+)
+
+pair_index = np.nanargmax(
+    Si['S2'][upper_i, upper_j]
+)
+
+i = upper_i[pair_index]
+j = upper_j[pair_index]
+
+S2_max = Si['S2'][i, j]
+S2_conf = Si['S2_conf'][i, j]
+
+lower = S2_max - S2_conf
+upper = S2_max + S2_conf
+
+print("\nLargest second-order interaction:")
+print(problem['names'][i], "and", problem['names'][j])
+
+print(f"S2 = {S2_max:.4f} ± {S2_conf:.4f}")
+print(f"95% interval: [{lower:.4f}, {upper:.4f}]")
+print("Includes zero:", lower <= 0 <= upper)
+
 # %% [markdown]
 # **Answer:**
+#
+# 1. The Sobol total-order ranking is T_cool, T_feed,
+#    Ea, log10_A, tau, dH, C_feed, U, area, dS,
+#    rho_cp and W_stir. Morris identifies the same top
+#    six inputs using only 1,300 model runs compared
+#    to 26,624 for Sobol, making it effective for screening.
+#
+# 2. T_cool has the largest difference between ST and S1,
+#    with a gap of 0.2171. This indicates that interactions
+#    with other inputs contribute significantly to its
+#    overall influence on conversion.
+#
+# 3. dS shows the largest ranking difference, moving from
+#    fourth locally to tenth globally. T_cool also shows
+#    an important disagreement, moving from fifth locally
+#    to first globally because the base case is near the
+#    conversion maximum, while conversion varies
+#    significantly over the full coolant temperature range.
+#
+# 4. The largest estimated second-order interaction is
+#    between dH and tau, with S2 = 0.0268 +/- 0.0339.
+#    The approximate 95% confidence interval is
+#    [-0.0071, 0.0607], which includes zero. Therefore,
+#    the interaction is not clearly distinguishable from
+#    zero. Physically, reaction enthalpy affects heat
+#    generation, while residence time affects conversion
+#    and the reactor energy balance.
+#
 
 # %% [markdown]
 # ## Task 5. Can we fix the least influential inputs?
